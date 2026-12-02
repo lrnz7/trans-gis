@@ -1,4 +1,4 @@
-import L from 'leaflet';
+﻿import L from 'leaflet';
 import localTurf from '../../../node_modules/@turf/turf/turf.min.js?url';
 
 const colors = { KRL: '#DC2626', LRT: '#2563EB', BISKITA: '#059669', TRANSJAKARTA: '#D97706' };
@@ -41,11 +41,11 @@ function hubPopup(properties) {
     heading.textContent = properties.name || 'Unnamed stop';
     panel.append(heading);
     for (const [label, value] of [
-        ['Mode', properties.transit_mode], ['Corridor', properties.corridor_name || '—'],
+        ['Mode', properties.transit_mode], ['Corridor', properties.corridor_name || 'â€”'],
         ['Stop type', properties.stop_type.replace('_', ' ')], ['Cross-border', properties.is_cross_border ? 'Yes' : 'No'],
     ]) {
         const line = document.createElement('div');
-        line.textContent = label + ' · ' + value;
+        line.textContent = label + ' Â· ' + value;
         panel.append(line);
     }
     return panel;
@@ -63,7 +63,7 @@ export function atlas() {
     return {
         colors, scale, modes: Object.keys(colors), radius: 800, dark: false,
         simulate: false, stops: 0, gain: 0, open: window.innerWidth >= 768,
-        tileWarning: '', status: 'Loading transit coverage…', total: 0, served: 0, top: [], selected: null,
+        tileWarning: '', status: 'Loading transit coverageâ€¦', total: 0, served: 0, top: [], selected: null,
         fmt: value => number.format(value),
         pct: (part, whole) => number.format(whole ? 100 * part / whole : 0) + '%',
 
@@ -197,9 +197,10 @@ export function atlas() {
             if (!row) return [];
             return [
                 ['BPS code', row.bps_code], ['Kecamatan', row.kecamatan], ['Population', this.fmt(row.population)],
-                ['Area', this.fmt(row.area_km2) + ' km²'], ['Density', this.fmt(Math.round(row.population / row.area_km2)) + ' jiwa/km²'],
+                ['Area', this.fmt(row.area_km2) + ' kmÂ²'], ['Density', this.fmt(Math.round(row.population / row.area_km2)) + ' jiwa/kmÂ²'],
                 ['Served', this.pct(1 - row.ratio, 1)], ['Unserved population', this.fmt(row.unserved)],
             ];
         },
     };
 }
+

@@ -1,6 +1,6 @@
-<aside class="drawer" :class="{closed: !open}">
+﻿<aside class="drawer" :class="{closed: !open}">
     <button class="drawer-head" @click="open = !open" :aria-expanded="open">
-        <span>Accessibility inspector</span><span aria-hidden="true" x-text="open ? '−' : '+'"></span>
+        <span>Accessibility inspector</span><span aria-hidden="true" x-text="open ? 'âˆ’' : '+'"></span>
     </button>
     <div class="drawer-body" x-show="open">
         <section>
@@ -28,3 +28,4 @@
         </section>
     </div>
 </aside>
+
