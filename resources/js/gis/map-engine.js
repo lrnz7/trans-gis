@@ -1,7 +1,10 @@
-﻿import L from 'leaflet';
+import L from 'leaflet';
 import localTurf from '../../../node_modules/@turf/turf/turf.min.js?url';
 
 const colors = { KRL: '#DC2626', LRT: '#2563EB', BISKITA: '#059669', TRANSJAKARTA: '#D97706' };
+const modeLabels = { KRL: 'KRL', LRT: 'LRT', BISKITA: 'BisKita', TRANSJAKARTA: 'TransJakarta' };
+const modeNames = { KRL: 'KRL Commuter', LRT: 'LRT Jabodebek', BISKITA: 'BisKita Trans Depok', TRANSJAKARTA: 'TransJakarta' };
+const titleCase = name => name.toLocaleLowerCase('id-ID').replace(/(^|[\s-])(\p{L})/gu, (_, space, letter) => space + letter.toLocaleUpperCase('id-ID'));
 const scale = ['#DCFCE7', '#FEF08A', '#FDBA74', '#F87171', '#B91C1C'];
 const number = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 });
 
@@ -32,20 +35,27 @@ function coverage(turf, districts, points, radius) {
         return { ...feature.properties, ratio, unserved: Math.round(feature.properties.population * ratio) };
     });
     const unserved = rows.reduce((sum, row) => sum + row.unserved, 0);
-    return { merged, rows, unserved };
+    const displayBuffer = merged && turf.simplify(merged, { tolerance: 0.0001, highQuality: false });
+    return { displayBuffer, rows, unserved };
 }
 
 function hubPopup(properties) {
     const panel = document.createElement('div');
     const heading = document.createElement('strong');
-    heading.textContent = properties.name || 'Unnamed stop';
-    panel.append(heading);
-    for (const [label, value] of [
-        ['Mode', properties.transit_mode], ['Corridor', properties.corridor_name || 'â€”'],
-        ['Stop type', properties.stop_type.replace('_', ' ')], ['Cross-border', properties.is_cross_border ? 'Yes' : 'No'],
+    heading.textContent = properties.name || 'Halte tanpa nama';
+    const badge = document.createElement('span');
+    badge.className = 'hub-mode';
+    badge.style.borderLeftColor = colors[properties.transit_mode];
+    badge.textContent = modeNames[properties.transit_mode];
+    panel.append(heading, badge);
+    const type = { station: 'Stasiun', terminal: 'Terminal', bus_stop: 'Halte' };
+    for (const value of [
+        'Rute: ' + (properties.corridor_name || 'Belum tercatat'),
+        'Jenis: ' + type[properties.stop_type],
+        properties.is_cross_border ? 'Stasiun/Halte Perbatasan ±2 km' : 'Di dalam Kota Depok',
     ]) {
         const line = document.createElement('div');
-        line.textContent = label + ' Â· ' + value;
+        line.textContent = value;
         panel.append(line);
     }
     return panel;
@@ -61,16 +71,17 @@ export function atlas() {
     const markers = L.layerGroup();
 
     return {
-        colors, scale, modes: Object.keys(colors), radius: 800, dark: false,
+        colors, scale, modeLabels, modes: Object.keys(colors), radius: 800, dark: false,
         simulate: false, stops: 0, gain: 0, open: window.innerWidth >= 768,
-        tileWarning: '', status: 'Loading transit coverageâ€¦', total: 0, served: 0, top: [], selected: null,
+        tileWarning: '', status: 'Memuat data jangkauan transportasi…', total: 0, served: 0, top: [], selected: null,
         fmt: value => number.format(value),
         pct: (part, whole) => number.format(whole ? 100 * part / whole : 0) + '%',
 
         async init() {
-            map = L.map('map', { renderer: L.canvas({ padding: 0.5 }), zoomControl: false })
+            map = L.map('map', { preferCanvas: false, zoomControl: false })
                 .setView([-6.4025, 106.7942], 12);
-            L.control.zoom({ position: 'bottomleft' }).addTo(map);
+            map.createPane('hubsPane').style.zIndex = 650;
+            L.control.zoom({ position: 'bottomleft', zoomInTitle: 'Perbesar peta', zoomOutTitle: 'Perkecil peta' }).addTo(map);
             this.basemap();
             overlay.addTo(map);
             markers.addTo(map);
@@ -82,11 +93,16 @@ export function atlas() {
                     }),
                     loadTurf(),
                 ]);
+                for (const { properties } of data.kelurahans.features) {
+                    properties.kelurahan = titleCase(properties.kelurahan);
+                    properties.kecamatan = titleCase(properties.kecamatan);
+                }
                 this.total = data.meta.total_population;
                 L.geoJSON(data.transit_corridors, {
                     interactive: false, style: { color: '#52525B', weight: 1, opacity: 0.45 },
                 }).addTo(map);
                 polygons = L.geoJSON(data.kelurahans, {
+                    smoothFactor: 0.15,
                     onEachFeature: (feature, layer) => {
                         const code = feature.properties.bps_code;
                         layers.set(code, layer);
@@ -103,20 +119,23 @@ export function atlas() {
                 this.refresh();
                 this.status = '';
             } catch (error) {
-                this.status = 'Transit data unavailable. Reload to retry.';
+                this.status = 'Data transportasi belum tersedia. Muat ulang untuk mencoba lagi.';
                 console.error(error);
             }
         },
 
         basemap() {
-            if (tiles) tiles.off().remove();
+            if (tiles) tiles.remove().off();
             this.tileWarning = '';
-            const service = this.dark ? 'World_Dark_Gray_Base' : 'World_Light_Gray_Base';
-            tiles = L.tileLayer(`https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/${service}/MapServer/tile/{z}/{y}/{x}`, {
-                attribution: 'Tiles © Esri — Esri, DeLorme, NAVTEQ',
+            const url = this.dark
+                ? 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
+                : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+            tiles = L.tileLayer(url, {
+                attribution: this.dark ? 'Tiles © Esri' : '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
+                maxNativeZoom: this.dark ? 17 : 19,
                 maxZoom: 19,
             }).on('tileerror', () => {
-                this.tileWarning = 'Basemap tiles unavailable';
+                this.tileWarning = 'Gambar peta belum tersedia';
             }).on('tileload', () => { this.tileWarning = ''; }).addTo(map);
         },
         toggleTheme() {
@@ -152,7 +171,7 @@ export function atlas() {
             this.top = [...result.rows].sort((a, b) => b.unserved - a.unserved || a.bps_code.localeCompare(b.bps_code)).slice(0, 5);
             if (this.selected) this.selected = result.rows.find(row => row.bps_code === this.selected.bps_code);
             overlay.clearLayers();
-            if (result.merged) L.geoJSON(result.merged, {
+            if (result.displayBuffer) L.geoJSON(result.displayBuffer, {
                 interactive: false, style: { color: '#059669', weight: 1.5, fillOpacity: 0.14 },
             }).addTo(overlay);
             this.paint();
@@ -160,10 +179,12 @@ export function atlas() {
             const ordered = [...active].sort((a, b) => Number(b.properties.stop_type === 'bus_stop') - Number(a.properties.stop_type === 'bus_stop'));
             for (const hub of ordered) {
                 const p = hub.properties;
+                const name = document.createElement('span');
+                name.textContent = p.name || 'Halte tanpa nama';
                 L.circleMarker(L.GeoJSON.coordsToLatLng(hub.geometry.coordinates), {
-                    radius: p.stop_type === 'bus_stop' ? 5 : 7, color: '#FFFFFF', weight: 1.5,
+                    pane: 'hubsPane', radius: p.stop_type === 'bus_stop' ? 5 : 7, color: '#FFFFFF', weight: 1.5,
                     fillColor: colors[p.transit_mode], fillOpacity: 1, bubblingMouseEvents: true,
-                }).addTo(markers).bindPopup(() => hubPopup(p));
+                }).addTo(markers).bindTooltip(name).bindPopup(() => hubPopup(p));
             }
             for (const point of added) {
                 L.circleMarker(L.GeoJSON.coordsToLatLng(point.geometry.coordinates), {
@@ -177,7 +198,7 @@ export function atlas() {
                 const index = r < .2 ? 0 : r < .4 ? 1 : r < .65 ? 2 : r <= .85 ? 3 : 4;
                 layers.get(row.bps_code).setStyle({
                     weight: 1, color: this.dark ? '#A1A1AA' : '#52525B', fillColor: scale[index],
-                    fillOpacity: this.dark ? .34 : .48,
+                    fillOpacity: this.dark ? 0.32 : 0.38,
                 });
             }
         },
@@ -192,16 +213,18 @@ export function atlas() {
                 });
             }
         },
+        showCity() {
+            this.selected = null;
+            map.setView([-6.4025, 106.7942], 12);
+        },
         get details() {
             const row = this.selected;
             if (!row) return [];
             return [
-                ['BPS code', row.bps_code], ['Kecamatan', row.kecamatan], ['Population', this.fmt(row.population)],
-                ['Area', this.fmt(row.area_km2) + ' kmÂ²'], ['Density', this.fmt(Math.round(row.population / row.area_km2)) + ' jiwa/kmÂ²'],
-                ['Served', this.pct(1 - row.ratio, 1)], ['Unserved population', this.fmt(row.unserved)],
+                ['Kode BPS', row.bps_code], ['Kecamatan', row.kecamatan], ['Jumlah Penduduk', this.fmt(row.population)],
+                ['Luas Wilayah', this.fmt(row.area_km2) + ' km²'], ['Kepadatan', this.fmt(Math.round(row.population / row.area_km2)) + ' jiwa/km²'],
+                ['Terjangkau', this.pct(1 - row.ratio, 1)], ['Belum Terjangkau', this.fmt(row.unserved)],
             ];
         },
     };
 }
-
-
