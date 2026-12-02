@@ -15,5 +15,10 @@
     },
     "optionalDependencies": {
         "@laravel/multiplex": "^0.4.1"
+    },
+    "dependencies": {
+        "@turf/turf": "7.1.0",
+        "alpinejs": "3.15.8",
+        "leaflet": "1.9.4"
     }
 }

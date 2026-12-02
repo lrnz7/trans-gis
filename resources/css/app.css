@@ -1,9 +1,70 @@
 @import 'tailwindcss';
+@import 'leaflet/dist/leaflet.css';
 
-@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
-@source '../../storage/framework/views/*.php';
-
-@theme {
-    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
-        'Segoe UI Symbol', 'Noto Color Emoji';
+body {
+    --surface:#FFFFFF; --sub:#F4F4F5; --line:#E4E4E7; --ink:#18181B; --muted:#52525B;
+    margin:0; color:var(--ink); background:var(--sub); font:500 13px 'Plus Jakarta Sans',system-ui,sans-serif;
+}
+body.dark { --surface:#111113; --sub:#18181B; --line:#27272A; --ink:#F4F4F5; --muted:#A1A1AA; }
+[x-cloak] { display:none!important }
+.num, dd, td:last-child, .scale, .leaflet-control-scale { font-family:'JetBrains Mono',monospace; font-variant-numeric:tabular-nums }
+.masthead { height:56px; display:flex; align-items:center; gap:12px; padding:0 20px; background:var(--surface); border-bottom:1px solid var(--line) }
+.brandmark { display:grid; place-items:center; width:32px; height:32px; background:#18181B; color:#fff; border-radius:4px; font:bold 29px monospace }
+h1 { font-size:18px; font-weight:700; letter-spacing:-.04em }
+.location { margin-left:auto; color:var(--muted) }
+main { position:relative; height:calc(100dvh - 56px); overflow:hidden }
+#map { position:absolute; inset:0; z-index:0; background:var(--sub) }
+button, summary { cursor:pointer }
+button:focus-visible, summary:focus-visible { outline:2px solid #2563EB; outline-offset:2px }
+button:disabled { opacity:.5 }
+.drawer,.legend,.tools button,.scenario,.status { background:var(--surface); border:1px solid var(--line); border-radius:6px }
+.drawer,.tools,.legend,.status { position:absolute; z-index:20 }
+.drawer { top:16px; left:16px; width:380px; max-height:calc(100% - 32px); display:flex; flex-direction:column; overflow:hidden }
+.drawer-head { display:flex; justify-content:space-between; align-items:center; padding:15px 18px; font-size:17px; font-weight:700; text-align:left }
+.drawer-body { overflow:auto }
+section { padding:16px 18px; border-top:1px solid var(--line) }
+h2,summary { font-weight:700; font-size:14px }
+h2 { margin-bottom:12px }
+h3,.legend p,.kpi span,th,dt { font-size:11px; color:var(--muted) }
+.metrics { display:grid; grid-template-columns:1fr 1fr; gap:6px }
+.kpi { background:var(--sub); border:1px solid var(--line); border-radius:4px; padding:9px 11px }
+.kpi:first-child { grid-column:1/-1; display:flex; align-items:center; justify-content:space-between }
+.kpi strong { display:block; font-size:21px; letter-spacing:-.055em }
+.kpi small { color:var(--muted) }
+.segments,.chips,.tools,.keys,.scale { display:flex; gap:6px }
+.segments button,.chips button { border:1px solid var(--line); border-radius:4px; padding:6px 8px }
+.segments button { flex:1 }
+.segments [aria-pressed=true],.tools [aria-pressed=true] { color:var(--surface); background:var(--ink) }
+h3 { margin:12px 0 6px }
+.chips,.keys { flex-wrap:wrap }
+.chips button,.keys>span { display:flex; align-items:center; gap:4px; font-size:10px }
+.chips button { border-radius:9999px }
+.chips [aria-pressed=false] { opacity:.55; text-decoration:line-through }
+.chips i,.keys i { width:8px; height:8px; border-radius:50% }
+table { width:100%; border-collapse:collapse }
+th { text-align:left; padding-bottom:5px }
+td { border-top:1px solid var(--line); padding:6px 0 }
+td button { text-transform:capitalize; text-align:left }
+.rank { color:var(--muted); padding-right:9px }
+td:last-child,th:last-child { text-align:right }
+dl div { display:flex; justify-content:space-between; margin:5px 0 }
+.tools { top:16px; right:16px; flex-wrap:wrap; justify-content:flex-end; max-width:290px }
+.tools button,.scenario { padding:8px 12px }
+.tools>button { border-radius:9999px }
+.scenario { display:grid; gap:6px }
+.legend { bottom:30px; right:16px; padding:10px 14px }
+.legend p { margin:6px 0 }
+.scale { gap:2px; text-align:center; font-size:10px }
+.scale div { flex:1 }
+.scale i { display:block; height:7px; margin-bottom:3px }
+.keys { margin-top:8px }
+.status { bottom:28px; left:50%; transform:translateX(-50%); padding:5px 9px; font-size:11px; pointer-events:none }
+.leaflet-popup-content-wrapper,.leaflet-popup-tip { background:var(--surface); color:var(--ink) }
+@media(max-width:767px) {
+    .drawer { width:100%; max-height:55vh; top:auto; left:0; bottom:0; border-radius:6px 6px 0 0 }
+    .drawer-head { padding:10px 16px }
+    .legend { top:54px; bottom:auto; right:8px; max-width:245px }
+    .tools { top:8px; right:8px; z-index:21 }
+    .location { font-size:11px }
+    .masthead { padding:0 12px }
 }
