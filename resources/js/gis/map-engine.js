@@ -112,8 +112,7 @@ export function atlas() {
             if (tiles) tiles.off().remove();
             this.tileWarning = '';
             const style = this.dark ? 'dark_all' : 'light_all';
-            tiles = L.tileLayer(`https://{s}.basemaps.cartocdn.com/${style}/{z}/{x}/{y}.png`, {
-                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
+            tiles = L.tileLayer(`https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
                 maxZoom: 19,
             }).on('tileerror', () => {
                 this.tileWarning = 'Basemap tiles unavailable';
@@ -203,4 +202,5 @@ export function atlas() {
         },
     };
 }
+
 
