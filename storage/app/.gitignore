@@ -1,0 +1,7 @@
+*
+!private/
+!public/
+!.gitignore
+
+!gis/
+!gis/*
