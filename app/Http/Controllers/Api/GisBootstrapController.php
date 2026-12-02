@@ -8,6 +8,7 @@ use App\Models\TransitHub;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 
 class GisBootstrapController
 {
@@ -27,7 +28,13 @@ class GisBootstrapController
                 ],
                 'kelurahans' => $this->collection($districts->map(fn ($row) => $this->feature(
                     json_decode($row->geometry_geojson, true, flags: JSON_THROW_ON_ERROR),
-                    [...$row->only('bps_code', 'kecamatan', 'kelurahan'), 'area_km2' => (float) $row->area_km2, 'population' => (int) $row->population],
+                    [
+                        'bps_code' => $row->bps_code,
+                        'kecamatan' => Str::title(strtolower($row->kecamatan)),
+                        'kelurahan' => Str::title(strtolower($row->kelurahan)),
+                        'area_km2' => (float) $row->area_km2,
+                        'population' => (int) $row->population,
+                    ],
                 ))),
                 'transit_hubs' => $this->collection($hubs->map(fn ($row) => $this->feature(
                     ['type' => 'Point', 'coordinates' => [(float) $row->longitude, (float) $row->latitude]],

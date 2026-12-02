@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\Kelurahan;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Str;
 
 class KelurahanSeeder extends Seeder
 {
@@ -34,8 +35,8 @@ class KelurahanSeeder extends Seeder
             }
             [, $kecamatan, $kelurahan, $population] = $demographics[$code];
             Kelurahan::updateOrCreate(['bps_code' => (string) $code], [
-                'kecamatan' => $kecamatan,
-                'kelurahan' => $kelurahan,
+                'kecamatan' => Str::title(strtolower($kecamatan)),
+                'kelurahan' => Str::title(strtolower($kelurahan)),
                 'population' => $population,
                 'area_km2' => $p['area_km2'],
                 'geometry_geojson' => json_encode($geometry, JSON_THROW_ON_ERROR),

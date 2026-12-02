@@ -111,8 +111,9 @@ export function atlas() {
         basemap() {
             if (tiles) tiles.off().remove();
             this.tileWarning = '';
-            const style = this.dark ? 'dark_all' : 'light_all';
-            tiles = L.tileLayer(`https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
+            const service = this.dark ? 'World_Dark_Gray_Base' : 'World_Light_Gray_Base';
+            tiles = L.tileLayer(`https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/${service}/MapServer/tile/{z}/{y}/{x}`, {
+                attribution: 'Tiles © Esri — Esri, DeLorme, NAVTEQ',
                 maxZoom: 19,
             }).on('tileerror', () => {
                 this.tileWarning = 'Basemap tiles unavailable';
