@@ -20,8 +20,12 @@
         <button @click="simulate = !simulate" :aria-pressed="simulate">+ Uji Coba Halte Baru</button>
         <div x-show="simulate || stops" x-cloak class="scenario">
             <span x-show="simulate">Klik di titik mana saja pada peta untuk melihat berapa warga yang terbantu jika dibangun halte baru di lokasi tersebut.</span>
-            <strong class="num" x-text="'+' + fmt(gain) + ' jiwa terbantu / +' + pct(gain, total)"></strong>
-            <button @click="clearStops" :disabled="!stops">Hapus Titik Uji Coba</button>
+            <span class="num" role="status" x-text="stops + ' titik uji coba aktif'"></span>
+            <strong class="num" aria-live="polite" x-text="'+' + fmt(gain) + ' jiwa terbantu / +' + pct(gain, total)"></strong>
+            <div class="scenario-actions">
+                <button @click="undoStop" :disabled="!stops">Undo Terakhir</button>
+                <button @click="clearStops" :disabled="!stops">Hapus Semua</button>
+            </div>
         </div>
     </div>
     <x-gis.map-legend />

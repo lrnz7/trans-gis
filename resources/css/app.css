@@ -79,5 +79,15 @@ dl div { display:flex; justify-content:space-between; margin:5px 0 }
 @media (max-width:767px) {
     .tools { max-width:calc(100% - 16px) }
     .scenario { max-width:290px; margin-left:auto; flex-basis:100% }
-    .scenario-active .legend { visibility:hidden }
+    .scenario-active .legend { top:auto; bottom:48px }
+}
+
+.method { padding:12px 18px; border-top:1px solid var(--line); color:var(--muted); font-size:11px }
+.rankings { margin-bottom:10px }
+.scenario-actions { display:flex; gap:6px }
+.drawer dd { max-width:62%; text-align:right }
+@media(max-width:640px) {
+    #map .leaflet-bottom.leaflet-left { bottom:auto; top:0 }
+    .tools { max-width:calc(100% - 62px) }
+    main:has(.drawer:not(.closed)).scenario-active .legend { bottom:calc(55vh + 4px) }
 }

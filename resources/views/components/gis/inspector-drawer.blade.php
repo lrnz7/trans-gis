@@ -20,12 +20,17 @@
             <button class="return" @click="showCity">Kembali ke Ringkasan Kota</button>
         </section>
         <section x-show="!selected">
-            <h2>5 Kelurahan Paling Butuh Akses</h2>
-            <table><thead><tr><th>Kelurahan</th><th>Warga Belum Terjangkau</th></tr></thead>
+            <h2>Prioritas akses kelurahan</h2>
+            <div class="segments rankings" role="group" aria-label="Urutkan lima kelurahan">
+                <button :aria-pressed="ranking === 'difficultyScore'" @click="ranking = 'difficultyScore'">Paling Terisolasi</button>
+                <button :aria-pressed="ranking === 'unserved'" @click="ranking = 'unserved'">Warga Terbanyak</button>
+            </div>
+            <table><thead><tr><th>Kelurahan</th><th x-text="ranking === 'difficultyScore' ? 'Skor · jarak terdekat' : 'Warga Belum Terjangkau'"></th></tr></thead>
                 <tbody><template x-for="(row, i) in top" :key="row.bps_code">
-                    <tr><td><button @click="inspect(row.bps_code, true)"><span class="num rank" x-text="i+1"></span><span class="place-name" x-text="row.kelurahan"></span></button></td><td x-text="fmt(row.unserved)"></td></tr>
+                    <tr><td><button @click="inspect(row.bps_code, true)"><span class="num rank" x-text="i+1"></span><span class="place-name" x-text="row.kelurahan"></span></button></td><td x-text="ranking === 'difficultyScore' ? 'Skor ' + row.difficultyScore + '/100 · ' + distanceLabel(row.nearestHubKm) : fmt(row.unserved)"></td></tr>
                 </template></tbody>
             </table>
         </section>
+        <footer class="method">Estimasi berbasis titik halte/stasiun terpetakan dan jarak garis lurus. Sebagian lokasi halte K1 diperkirakan dari patokan koridor.</footer>
     </div>
 </aside>

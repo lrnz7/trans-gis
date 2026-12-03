@@ -1,4 +1,4 @@
-﻿# style.md — Cartographic Instrument Design Tokens (Depok Transit GIS)
+# style.md — Cartographic Instrument Design Tokens (Depok Transit GIS)
 
 ## 1. Visual Archetype & Responsive Layout
 - **Archetype:** Swiss-grid urban transit planning instrument (inspired by TransitCenter, Felt, and Mapbox Studio).
@@ -20,9 +20,9 @@
 - **Corner Radius:** `4px` (`rounded`) or `6px` (`rounded-md`) for panels/buttons; `9999px` (`rounded-full`) for filter chips.
 - **Semantic Transit Mode Palette:**
   - `KRL`: `#DC2626` | `LRT`: `#2563EB` | `BISKITA`: `#059669` | `TRANSJAKARTA`: `#D97706`
-- **Choropleth Scale (Unserved Population %):**
-  - `< 20%`: `#DCFCE7` | `20%–40%`: `#FEF08A` | `40%–65%`: `#FDBA74` | `65%–85%`: `#F87171` | `> 85%`: `#B91C1C`
-  - Polygon `fillOpacity`: `0.48` on Light basemap, `0.34` on Dark basemap; stroke weight `1px`.
+- **Choropleth Scale (Composite difficulty score, 0–100):**
+  - 0–25: `#22C55E` | 26–45: `#84CC16` | 46–62: `#FACC15` | 63–78: `#F97316` | 79–100: `#DC2626`
+  - Polygon `fillOpacity`: `0.38` on Peta Jalan, `0.32` on Peta Satelit (SVG renderer); stroke weight `1px`.
 
 ## 3. Banned Patterns (Zero Tolerance)
 - NO purple/indigo/violet gradients (`from-indigo-*`, `from-purple-*`, `bg-gradient-to-r`).

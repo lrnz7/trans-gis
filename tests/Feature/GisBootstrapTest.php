@@ -19,7 +19,7 @@ class GisBootstrapTest extends TestCase
         $first = $this->getJson($url)->assertOk();
         $cached = $this->getJson($url)->assertOk();
         $this->assertSame($first->json(), $cached->json());
-        foreach (['kelurahans' => 63, 'transit_hubs' => 33, 'transit_corridors' => 612] as $table => $count) {
+        foreach (['kelurahans' => 63, 'transit_hubs' => 91, 'transit_corridors' => 612] as $table => $count) {
             $this->assertDatabaseCount($table, $count);
             $cached->assertJsonPath("$table.type", 'FeatureCollection')
                 ->assertJsonCount($count, "$table.features")

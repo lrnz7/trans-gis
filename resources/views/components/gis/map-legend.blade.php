@@ -1,5 +1,5 @@
 <details class="legend" open><summary>Tingkat Kesulitan Akses</summary>
-    <p>Persentase warga jauh dari halte</p>
-    <div class="scale"><template x-for="(color, i) in scale"><div><i :style="{background:color}"></i><span x-text="['<20% (Mudah)','20–40%','40–65%','65–85%','>85% (Minim Akses)'][i]"></span></div></template></div>
+    <p>Skor 0–100 · makin tinggi, makin sulit</p>
+    <div class="scale"><template x-for="(color, i) in scale"><div><i :style="{background:color}"></i><span x-text="['0–25','26–45','46–62','63–78','79–100'][i]"></span></div></template></div>
     <div class="keys"><template x-for="mode in Object.keys(colors)"><span><i :style="{background: colors[mode]}"></i><span x-text="modeLabels[mode]"></span></span></template></div>
 </details>

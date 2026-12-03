@@ -1,11 +1,18 @@
 import L from 'leaflet';
+import inventory from '../../../storage/app/gis/depok_transit_hubs.geojson?raw';
 import localTurf from '../../../node_modules/@turf/turf/turf.min.js?url';
 
 const colors = { KRL: '#DC2626', LRT: '#2563EB', BISKITA: '#059669', TRANSJAKARTA: '#D97706' };
 const modeLabels = { KRL: 'KRL', LRT: 'LRT', BISKITA: 'BisKita', TRANSJAKARTA: 'TransJakarta' };
 const modeNames = { KRL: 'KRL Commuter', LRT: 'LRT Jabodebek', BISKITA: 'BisKita Trans Depok', TRANSJAKARTA: 'TransJakarta' };
 const titleCase = name => name.toLocaleLowerCase('id-ID').replace(/(^|[\s-])(\p{L})/gu, (_, space, letter) => space + letter.toLocaleUpperCase('id-ID'));
-const scale = ['#DCFCE7', '#FEF08A', '#FDBA74', '#F87171', '#B91C1C'];
+const scale = ['#22C55E', '#84CC16', '#FACC15', '#F97316', '#DC2626'];
+const inventoryMetadata = new Map(JSON.parse(inventory).features.map(({ properties: p }) => [
+    JSON.stringify([p.corridor_name, p.name]), { direction: p.direction, source: p.coordinate_source },
+]));
+const distance = new Intl.NumberFormat('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const nearestText = row => row.nearestHubKm === null ? 'Tidak ada moda aktif'
+    : row.nearestHubName + ' (±' + distance.format(row.nearestHubKm) + ' km)';
 const number = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 });
 
 function loadTurf() {
@@ -24,22 +31,40 @@ function loadTurf() {
     ]);
 }
 
-function coverage(turf, districts, points, radius) {
+function coverage(turf, districts, points, radius, hasModes) {
     const buffers = points.map(point => turf.buffer(point, radius / 1000, { units: 'kilometers' }));
     const merged = buffers.length > 1 ? turf.union(turf.featureCollection(buffers)) : buffers[0];
-    const rows = districts.map(feature => {
-        const area = turf.area(feature);
-        const overlap = merged && turf.intersect(turf.featureCollection([feature, merged]));
+    const bounds = merged && turf.bbox(merged);
+    const rows = districts.map(({ feature, area, bbox, center }) => {
+        const intersects = bounds && bbox[0] <= bounds[2] && bbox[2] >= bounds[0]
+            && bbox[1] <= bounds[3] && bbox[3] >= bounds[1];
+        const overlap = intersects && turf.intersect(turf.featureCollection([feature, merged]));
         const servedArea = overlap ? turf.area(overlap) : 0;
         const ratio = Math.max(0, Math.min(1, (area - servedArea) / area));
-        return { ...feature.properties, ratio, unserved: Math.round(feature.properties.population * ratio) };
+        let nearestHubKm = null;
+        let nearestHubName = null;
+        if (hasModes) {
+            for (const point of points) {
+                const km = turf.distance(center, point, { units: 'kilometers' });
+                if (!Number.isFinite(km)) throw Error('Jarak titik transit tidak valid');
+                if (nearestHubKm === null || km < nearestHubKm) {
+                    nearestHubKm = km;
+                    nearestHubName = point.properties.name;
+                }
+            }
+        }
+        if (!Number.isFinite(ratio)) throw Error('Luas jangkauan tidak valid');
+        const difficultyScore = nearestHubKm === null ? 100
+            : Math.round(0.55 * Math.min(100, nearestHubKm / 6 * 100) + 0.45 * ratio * 100);
+        return { ...feature.properties, ratio, nearestHubKm, nearestHubName, difficultyScore,
+            unserved: Math.round(feature.properties.population * ratio) };
     });
     const unserved = rows.reduce((sum, row) => sum + row.unserved, 0);
     const displayBuffer = merged && turf.simplify(merged, { tolerance: 0.0001, highQuality: false });
     return { displayBuffer, rows, unserved };
 }
 
-function hubPopup(properties) {
+function hubPopup(properties, row) {
     const panel = document.createElement('div');
     const heading = document.createElement('strong');
     heading.textContent = properties.name || 'Halte tanpa nama';
@@ -51,9 +76,14 @@ function hubPopup(properties) {
     const type = { station: 'Stasiun', terminal: 'Terminal', bus_stop: 'Halte' };
     for (const value of [
         'Rute: ' + (properties.corridor_name || 'Belum tercatat'),
+        properties.direction,
+        properties.source === 'interpolated' && 'Lokasi perkiraan di sepanjang koridor',
         'Jenis: ' + type[properties.stop_type],
         properties.is_cross_border ? 'Stasiun/Halte Perbatasan ±2 km' : 'Di dalam Kota Depok',
-    ]) {
+        row && row.kelurahan + ' · Skor Kesulitan Akses: ' + row.difficultyScore + '/100',
+        row && 'Titik Transit Terdekat: ' + nearestText(row),
+        !row && 'Di luar wilayah penilaian kelurahan',
+    ].filter(Boolean)) {
         const line = document.createElement('div');
         line.textContent = value;
         panel.append(line);
@@ -66,14 +96,22 @@ export function atlas() {
     const layers = new Map();
     const cache = new Map();
     const simulations = new Map();
-    const added = [];
+    let added = [];
+    let districts = [];
+    let markerKey = null;
+    const trialMarkers = L.layerGroup();
     const overlay = L.layerGroup();
     const markers = L.layerGroup();
 
     return {
         colors, scale, modeLabels, modes: Object.keys(colors), radius: 800, dark: false,
         simulate: false, stops: 0, gain: 0, open: window.innerWidth >= 768,
-        tileWarning: '', status: 'Memuat data jangkauan transportasi…', total: 0, served: 0, top: [], selected: null,
+        tileWarning: '', status: 'Memuat data jangkauan transportasi…', total: 0, served: 0, rows: [], ranking: 'difficultyScore', selected: null,
+        get top() {
+            const field = this.ranking;
+            return [...this.rows].sort((a, b) => b[field] - a[field] || a.bps_code.localeCompare(b.bps_code)).slice(0, 5);
+        },
+        distanceLabel: km => km === null ? '—' : '±' + distance.format(km) + ' km',
         fmt: value => number.format(value),
         pct: (part, whole) => number.format(whole ? 100 * part / whole : 0) + '%',
 
@@ -85,6 +123,7 @@ export function atlas() {
             this.basemap();
             overlay.addTo(map);
             markers.addTo(map);
+            trialMarkers.addTo(map);
             try {
                 [data, turf] = await Promise.all([
                     fetch('/api/v1/gis/bootstrap').then(response => {
@@ -97,7 +136,16 @@ export function atlas() {
                     properties.kelurahan = titleCase(properties.kelurahan);
                     properties.kecamatan = titleCase(properties.kecamatan);
                 }
-                this.total = data.meta.total_population;
+                districts = data.kelurahans.features.map(feature => {
+                    const area = turf.area(feature);
+                    if (!(area > 0) || !Number.isFinite(area)) throw Error('Luas kelurahan tidak valid');
+                    return { feature, area, center: turf.centerOfMass(feature), bbox: turf.bbox(feature) };
+                });
+                for (const hub of data.transit_hubs.features) {
+                    const p = hub.properties;
+                    Object.assign(p, inventoryMetadata.get(JSON.stringify([p.corridor_name, p.name])));
+                    p.districtCode = districts.find(({ feature }) => turf.booleanPointInPolygon(hub, feature))?.feature.properties.bps_code;
+                }
                 L.geoJSON(data.transit_corridors, {
                     interactive: false, style: { color: '#52525B', weight: 1, opacity: 0.45 },
                 }).addTo(map);
@@ -106,18 +154,15 @@ export function atlas() {
                     onEachFeature: (feature, layer) => {
                         const code = feature.properties.bps_code;
                         layers.set(code, layer);
-                        layer.on('click', () => { if (!this.simulate) this.inspect(code); });
+                        layer.on('click', () => { if (!this.simulate) this.inspect(code, window.innerWidth >= 768 && window.innerWidth <= 1024); });
                     },
                 }).addTo(map);
                 map.on('click', event => {
                     if (!this.simulate) return;
-                    added.push(turf.point([event.latlng.lng, event.latlng.lat]));
-                    simulations.clear();
-                    this.stops = added.length;
-                    this.refresh();
+                    const point = turf.point([event.latlng.lng, event.latlng.lat], { name: 'Halte uji coba ' + (added.length + 1) });
+                    this.refresh({ points: [...added, point] });
                 });
                 this.refresh();
-                this.status = '';
             } catch (error) {
                 this.status = 'Data transportasi belum tersedia. Muat ulang untuk mencoba lagi.';
                 console.error(error);
@@ -144,58 +189,96 @@ export function atlas() {
             if (result) this.paint();
         },
         setRadius(radius) {
-            this.radius = radius;
-            this.refresh();
+            if (radius !== this.radius) this.refresh({ radius });
         },
         toggleMode(mode) {
-            this.modes = this.modes.includes(mode) ? this.modes.filter(m => m !== mode) : [...this.modes, mode];
-            this.refresh();
+            const modes = this.modes.includes(mode) ? this.modes.filter(m => m !== mode) : [...this.modes, mode];
+            this.refresh({ modes });
         },
         clearStops() {
-            added.length = 0;
-            simulations.clear();
-            this.stops = 0;
-            this.refresh();
+            if (added.length) this.refresh({ points: [] });
         },
-        refresh() {
+        undoStop() {
+            if (added.length) this.refresh({ points: added.slice(0, -1) });
+        },
+        refresh({ radius = this.radius, modes = this.modes, points = added } = {}) {
             if (!polygons) return;
-            const key = this.radius + '-' + [...this.modes].sort().join(',');
-            const active = data.transit_hubs.features.filter(hub => this.modes.includes(hub.properties.transit_mode));
-            const compute = points => coverage(turf, data.kelurahans.features, points, this.radius);
-            if (!cache.has(key)) cache.set(key, compute(active));
-            const baseline = cache.get(key);
-            if (added.length && !simulations.has(key)) simulations.set(key, compute([...active, ...added]));
-            result = simulations.get(key) || baseline;
+            const modeKey = [...modes].sort().join(',');
+            const key = radius + '-' + modeKey;
+            const active = data.transit_hubs.features.filter(hub => modes.includes(hub.properties.transit_mode));
+            const changedPoints = points !== added;
+            const compute = hubs => coverage(turf, districts, hubs, radius, modes.length > 0);
+            let baseline, candidate;
+            try {
+                baseline = cache.get(key) || compute(active);
+                candidate = baseline;
+                if (points.length) {
+                    candidate = (!changedPoints && simulations.get(key)) || compute([...active, ...points]);
+                }
+            } catch (error) {
+                this.status = 'Perhitungan gagal. Pilihan sebelumnya tetap berlaku.';
+                console.error(error);
+                return;
+            }
+            cache.set(key, baseline);
+            if (changedPoints) simulations.clear();
+            if (points.length) simulations.set(key, candidate);
+            map.closePopup();
+            added = points;
+            result = candidate;
+            this.radius = radius;
+            this.modes = modes;
+            this.stops = points.length;
+            this.total = data.meta.total_population;
             this.served = this.total - result.unserved;
             this.gain = baseline.unserved - result.unserved;
-            this.top = [...result.rows].sort((a, b) => b.unserved - a.unserved || a.bps_code.localeCompare(b.bps_code)).slice(0, 5);
+            this.rows = result.rows;
+            this.status = '';
             if (this.selected) this.selected = result.rows.find(row => row.bps_code === this.selected.bps_code);
             overlay.clearLayers();
             if (result.displayBuffer) L.geoJSON(result.displayBuffer, {
                 interactive: false, style: { color: '#059669', weight: 1.5, fillOpacity: 0.14 },
             }).addTo(overlay);
             this.paint();
-            markers.clearLayers();
-            const ordered = [...active].sort((a, b) => Number(b.properties.stop_type === 'bus_stop') - Number(a.properties.stop_type === 'bus_stop'));
-            for (const hub of ordered) {
-                const p = hub.properties;
-                const name = document.createElement('span');
-                name.textContent = p.name || 'Halte tanpa nama';
-                L.circleMarker(L.GeoJSON.coordsToLatLng(hub.geometry.coordinates), {
-                    pane: 'hubsPane', radius: p.stop_type === 'bus_stop' ? 5 : 7, color: '#FFFFFF', weight: 1.5,
-                    fillColor: colors[p.transit_mode], fillOpacity: 1, bubblingMouseEvents: true,
-                }).addTo(markers).bindTooltip(name).bindPopup(() => hubPopup(p));
+            if (markerKey !== modeKey) {
+                markerKey = modeKey;
+                markers.clearLayers();
+                const ordered = [...active].sort((a, b) => Number(b.properties.stop_type === 'bus_stop') - Number(a.properties.stop_type === 'bus_stop'));
+                // Some directions share a boarding coordinate. Expose every service in its popup.
+                const colocated = new Map();
+                for (const hub of ordered) {
+                    const key = hub.geometry.coordinates.join(',');
+                    if (!colocated.has(key)) colocated.set(key, []);
+                    colocated.get(key).push(hub.properties);
+                }
+                for (const hub of ordered) {
+                    const p = hub.properties;
+                    const name = document.createElement('span');
+                    name.textContent = p.name || 'Halte tanpa nama';
+                    L.circleMarker(L.GeoJSON.coordsToLatLng(hub.geometry.coordinates), {
+                        pane: 'hubsPane', radius: p.stop_type === 'bus_stop' ? 5 : 7, color: '#FFFFFF', weight: 1.5,
+                        fillColor: colors[p.transit_mode], fillOpacity: 1, bubblingMouseEvents: false,
+                    }).addTo(markers).bindTooltip(name).bindPopup(() => {
+                        const panel = document.createElement('div');
+                        for (const stop of colocated.get(hub.geometry.coordinates.join(','))) {
+                            panel.append(hubPopup(stop, result.rows.find(row => row.bps_code === stop.districtCode)));
+                        }
+                        return panel;
+                    });
+                }
             }
+            if (!changedPoints) return;
+            trialMarkers.clearLayers();
             for (const point of added) {
                 L.circleMarker(L.GeoJSON.coordsToLatLng(point.geometry.coordinates), {
                     interactive: false, radius: 6, color: '#FFFFFF', weight: 2, fillColor: '#18181B', fillOpacity: 1,
-                }).addTo(markers);
+                }).addTo(trialMarkers);
             }
         },
         paint() {
             for (const row of result.rows) {
-                const r = row.ratio;
-                const index = r < .2 ? 0 : r < .4 ? 1 : r < .65 ? 2 : r <= .85 ? 3 : 4;
+                const score = row.difficultyScore;
+                const index = score <= 25 ? 0 : score <= 45 ? 1 : score <= 62 ? 2 : score <= 78 ? 3 : 4;
                 layers.get(row.bps_code).setStyle({
                     weight: 1, color: this.dark ? '#A1A1AA' : '#52525B', fillColor: scale[index],
                     fillOpacity: this.dark ? 0.32 : 0.38,
@@ -221,6 +304,7 @@ export function atlas() {
             const row = this.selected;
             if (!row) return [];
             return [
+                ['Skor Kesulitan Akses', row.difficultyScore + '/100'], ['Titik Transit Terdekat', nearestText(row)],
                 ['Kode BPS', row.bps_code], ['Kecamatan', row.kecamatan], ['Jumlah Penduduk', this.fmt(row.population)],
                 ['Luas Wilayah', this.fmt(row.area_km2) + ' km²'], ['Kepadatan', this.fmt(Math.round(row.population / row.area_km2)) + ' jiwa/km²'],
                 ['Terjangkau', this.pct(1 - row.ratio, 1)], ['Belum Terjangkau', this.fmt(row.unserved)],
